@@ -1,0 +1,51 @@
+# Entrega — Fluxo de Caixa PF e PJ (2026-12-15)
+
+Sistema novo e **separado do ContemplaPro**, pedido com os dois perfis e troca no
+próprio sistema. App local instalável (PWA), protegido por usuário e senha criados no primeiro
+acesso, sem nuvem, sem SQL e sem Edge Function. **Publicação aprovada pelo
+Francisco**; pacote pronto para ele publicar (repo novo + Vercel).
+
+## Pronto
+
+- Troca **Pessoa física / Pessoa jurídica** no topo; perfis totalmente separados
+  (contas, categorias, lançamentos, recorrências e relatórios).
+- Receitas, despesas e transferências; baixa de pendentes; vencidos com alerta.
+- Contas (banco/caixa/cartão/investimento) com saldo inicial e atual.
+- Categorias por perfil com meta mensal opcional e alerta de estouro.
+- Parcelas mensais e recorrências (semanal/quinzenal/mensal/anual) gerando
+  12 meses sem duplicar.
+- Previsão de 30/60/90 dias, fluxo de 6 e 12 meses com saldo projetado.
+- Relatórios: resumo/DRE simplificado, categorias, saldo por conta, CSV, imprimir/PDF.
+- Backup JSON (PF + PJ), importação, CSV, exemplos, apagar perfil/tudo.
+- Ocultar valores, instalação no celular/tablet/computador, offline após 1ª abertura.
+- **Usuário e senha** (2026-12-15): primeiro acesso cria o acesso no aparelho;
+  senha só como hash PBKDF2-SHA-256 com sal (310 mil iterações), nunca guardada
+  nem enviada; nenhuma senha no pacote/GitHub/chat. Sair no topo, troca de senha
+  em Backup e ajustes, trava após 15 min sem uso/fechar o navegador, bloqueio de
+  30 s após 5 tentativas erradas. Backup não leva credenciais.
+
+## Verificação
+
+- `node test/logic.test.js` — cálculos, previsão, vencidos, categorias,
+  recorrência idempotente e parcelas: passaram.
+- `node test/auth.test.js` — hash sem senha no registro, senha certa/errada,
+  usuário errado, sal aleatório, validações: passaram.
+- Servido localmente: todas as páginas/arquivos responderam 200.
+- Navegador de teste: tela inicial renderizou; troca para PJ, lançamento de
+  receita paga de R$ 1.000,00 salvou só no PJ (PF intacto) e o saldo apareceu
+  na tela.
+
+## Para publicar (aprovado)
+
+Repositório novo separado (sugestão: `fluxo-caixa-pf-pj`) → copiar o **conteúdo**
+do pacote (incluindo `vercel.json`) sobre a pasta clonada → commit
+`Fluxo de caixa PF PJ com login` → **Push origin** → Vercel: Add New > Project,
+importar o repo (framework Other, sem build) → Deploy → conferir o endereço
+gerado → abrir e criar usuário e senha no primeiro acesso, direto no site.
+Passo a passo no README. Nenhuma credencial pelo chat.
+
+Ressalva honesta: site estático, sem servidor — acesso e dados são por aparelho,
+sem sincronização e sem recuperação de senha. Mesmo usuário em vários aparelhos
+exigiria servidor/banco numa etapa futura.
+
+Versão: service worker `fluxo-caixa-2026-12-15-02-login`. Nenhum arquivo para deletar.
