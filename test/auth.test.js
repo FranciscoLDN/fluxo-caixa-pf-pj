@@ -26,5 +26,35 @@ const Auth = require('../auth.js');
   await assert.rejects(() => Auth.criarRegistro('ab', 'senha-segura-123'));
   await assert.rejects(() => Auth.criarRegistro('francisco', 'curta'));
 
+  /* código de recuperação */
+  const acesso = await Auth.criarAcesso('maria', 'senha-da-maria-1');
+  assert.match(acesso.codigoRecuperacao, /^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/);
+  assert.ok(!JSON.stringify(acesso.registro).includes(acesso.codigoRecuperacao), 'código não pode ficar no registro');
+  assert.ok(!JSON.stringify(acesso.registro).includes(Auth.normalizarCodigo(acesso.codigoRecuperacao)));
+  assert.strictEqual(await Auth.verificarCodigo(acesso.registro, 'maria', acesso.codigoRecuperacao), true);
+  assert.strictEqual(await Auth.verificarCodigo(acesso.registro, 'maria', acesso.codigoRecuperacao.toLowerCase().replace(/-/g, ' ')), true, 'aceita minúsculas e espaços');
+  assert.strictEqual(await Auth.verificarCodigo(acesso.registro, 'maria', 'AAAA-AAAA-AAAA-AAAA'), false);
+  assert.strictEqual(await Auth.verificarCodigo(acesso.registro, 'outra', acesso.codigoRecuperacao), false);
+
+  /* esqueci minha senha: código certo cria senha nova e troca o código */
+  const redefinido = await Auth.redefinirSenhaComCodigo(acesso.registro, 'maria', acesso.codigoRecuperacao, 'senha-nova-456');
+  assert.ok(redefinido && redefinido.codigoRecuperacao !== acesso.codigoRecuperacao);
+  assert.strictEqual(await Auth.verificar(redefinido.registro, 'maria', 'senha-nova-456'), true);
+  assert.strictEqual(await Auth.verificar(redefinido.registro, 'maria', 'senha-da-maria-1'), false);
+  assert.strictEqual(await Auth.verificarCodigo(redefinido.registro, 'maria', acesso.codigoRecuperacao), false, 'código usado não serve de novo');
+  assert.strictEqual(await Auth.verificarCodigo(redefinido.registro, 'maria', redefinido.codigoRecuperacao), true);
+  assert.strictEqual(await Auth.redefinirSenhaComCodigo(redefinido.registro, 'maria', 'AAAA-AAAA-AAAA-AAAA', 'outra-senha-789'), null);
+  await assert.rejects(() => Auth.redefinirSenhaComCodigo(redefinido.registro, 'maria', redefinido.codigoRecuperacao, 'curta'));
+
+  /* acesso antigo, criado antes do código: gera código sem trocar a senha */
+  const antigo = await Auth.criarRegistro('francisco', 'senha-antiga-123');
+  assert.strictEqual(antigo.recuperacao, undefined);
+  assert.strictEqual(await Auth.verificarCodigo(antigo, 'francisco', 'AAAA-AAAA-AAAA-AAAA'), false);
+  const comCodigo = await Auth.gerarNovoCodigo(antigo);
+  assert.strictEqual(await Auth.verificar(comCodigo.registro, 'francisco', 'senha-antiga-123'), true);
+  assert.strictEqual(await Auth.verificarCodigo(comCodigo.registro, 'francisco', comCodigo.codigoRecuperacao), true);
+  const trocado = await Auth.gerarNovoCodigo(comCodigo.registro);
+  assert.strictEqual(await Auth.verificarCodigo(trocado.registro, 'francisco', comCodigo.codigoRecuperacao), false, 'gerar novo invalida o anterior');
+
   console.log('auth.test.js: todos os testes passaram');
 })().catch((e) => { console.error(e); process.exit(1); });

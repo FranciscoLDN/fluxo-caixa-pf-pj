@@ -71,3 +71,7 @@ th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.03
 .acesso-card form{display:grid;gap:12px;margin:16px 0 10px}
 .acesso-btn{width:100%;padding:12px}
 .acesso-btn:disabled{opacity:.6;cursor:wait}
+.codigo-recuperacao{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:clamp(20px,6vw,28px);font-weight:700;letter-spacing:2px;text-align:center;background:#eef4fb;border:2px dashed var(--navy);border-radius:12px;padding:16px 10px;margin:14px 0;word-break:break-all}
+.confirmar-codigo{display:flex;gap:10px;align-items:flex-start;font-weight:600;cursor:pointer}
+.confirmar-codigo input{width:20px;height:20px;flex:none;margin-top:1px}
+.btn.link-acesso{border:0;background:transparent;color:var(--navy);text-decoration:underline;padding:8px 0}

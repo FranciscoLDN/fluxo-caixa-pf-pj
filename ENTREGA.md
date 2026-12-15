@@ -23,19 +23,41 @@ Francisco**; pacote pronto para ele publicar (repo novo + Vercel).
   nem enviada; nenhuma senha no pacote/GitHub/chat. Sair no topo, troca de senha
   em Backup e ajustes, trava após 15 min sem uso/fechar o navegador, bloqueio de
   30 s após 5 tentativas erradas. Backup não leva credenciais.
+- **Código de recuperação** (2026-12-15, pedido do Francisco depois de publicar
+  e criar o acesso sem código): mostrado **uma única vez** na criação do acesso
+  (copiar, baixar `.txt`, confirmar que guardou para entrar); **Esqueci minha
+  senha** na tela de entrada cria senha nova com o código e gera um código novo
+  (o usado deixa de valer); só o hash do código fica no aparelho. Acesso antigo
+  sem código: aviso no Início e geração em Backup e ajustes > Acesso (senha
+  atual exigida; gerar novo invalida o anterior; trocar a senha mantém o código).
+- **Backup do dia**: aviso no Início enquanto o backup do dia não for exportado,
+  com botão de exportar na hora; data do último backup em Backup e ajustes.
+  Rotina: backup ao final do dia; se perder tudo, novo acesso pelo mesmo link +
+  importar o backup.
 
 ## Verificação
 
 - `node test/logic.test.js` — cálculos, previsão, vencidos, categorias,
   recorrência idempotente e parcelas: passaram.
 - `node test/auth.test.js` — hash sem senha no registro, senha certa/errada,
-  usuário errado, sal aleatório, validações: passaram.
+  usuário errado, sal aleatório, validações; código de recuperação (formato, sem
+  código no registro, certo/errado, minúsculas), esqueci a senha com código
+  (senha nova vale, antiga e código usado não), acesso antigo gerando código:
+  passaram.
 - Servido localmente: todas as páginas/arquivos responderam 200.
 - Navegador de teste: tela inicial renderizou; troca para PJ, lançamento de
   receita paga de R$ 1.000,00 salvou só no PJ (PF intacto) e o saldo apareceu
   na tela.
 
 ## Para publicar (aprovado)
+
+O Francisco já publicou a versão com login (2026-12-15) e criou o acesso dele
+sem código. Esta atualização entra do mesmo jeito: copiar o **conteúdo** do
+pacote sobre a pasta clonada de `fluxo-caixa-pf-pj` → commit
+`Codigo de recuperacao e backup do dia` → **Push origin** → Vercel Ready →
+Ctrl+Shift+R. Ao entrar, o Início avisa que o acesso não tem código: gerar em
+**Backup e ajustes > Acesso > Código de recuperação** e guardar o código
+mostrado. Nenhum arquivo para deletar; sem SQL.
 
 Repositório novo separado (sugestão: `fluxo-caixa-pf-pj`) → copiar o **conteúdo**
 do pacote (incluindo `vercel.json`) sobre a pasta clonada → commit
@@ -45,7 +67,9 @@ gerado → abrir e criar usuário e senha no primeiro acesso, direto no site.
 Passo a passo no README. Nenhuma credencial pelo chat.
 
 Ressalva honesta: site estático, sem servidor — acesso e dados são por aparelho,
-sem sincronização e sem recuperação de senha. Mesmo usuário em vários aparelhos
-exigiria servidor/banco numa etapa futura.
+sem sincronização. A recuperação é pelo código guardado pela pessoa (sem
+e-mail); sem senha e sem código, só resta criar outro acesso e importar o
+backup do dia. Mesmo usuário em vários aparelhos exigiria servidor/banco numa
+etapa futura.
 
-Versão: service worker `fluxo-caixa-2026-12-15-02-login`. Nenhum arquivo para deletar.
+Versão: service worker `fluxo-caixa-2026-12-15-03-codigo-recuperacao`. Nenhum arquivo para deletar.

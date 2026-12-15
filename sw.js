@@ -1,4 +1,4 @@
-const VERSAO = 'fluxo-caixa-2026-12-15-02-login';
+const VERSAO = 'fluxo-caixa-2026-12-15-03-codigo-recuperacao';
 const ARQUIVOS = ['./', 'index.html', 'styles.css', 'logic.js', 'auth.js', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));

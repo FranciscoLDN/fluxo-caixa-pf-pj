@@ -7,6 +7,7 @@
   var KEY = 'fluxoCaixaPfPj.v1';
   var AUTH_KEY = 'fluxoCaixaPfPj.auth.v1';
   var SESSAO_KEY = 'fluxoCaixaPfPj.sessao';
+  var BACKUP_KEY = 'fluxoCaixaPfPj.ultimoBackup';
   var uid = function (p) { return p + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 
@@ -49,6 +50,8 @@
   var tentativas = { n: 0, bloqueadoAte: 0 };
   try { tentativas = JSON.parse(localStorage.getItem(AUTH_KEY + '.tentativas')) || tentativas; } catch (e) {}
   var ultimoUso = Date.now();
+  var modoAcesso = 'entrar'; /* entrar | recuperar | codigo */
+  var codigoMostrado = null; /* { codigo, destino: 'entrar' | 'app' } — só na tela, uma vez */
   ['click', 'keydown', 'touchstart'].forEach(function (ev) {
     document.addEventListener(ev, function () { ultimoUso = Date.now(); }, { passive: true });
   });
@@ -76,6 +79,22 @@
 
   function P() { return estado.perfis[estado.perfilAtivo]; }
   function salvar() { localStorage.setItem(KEY, JSON.stringify(estado)); }
+  function ultimoBackup() { try { return localStorage.getItem(BACKUP_KEY) || ''; } catch (e) { return ''; } }
+  function marcarBackupHoje() { try { localStorage.setItem(BACKUP_KEY, L.hoje()); } catch (e) {} }
+  function avisoBackupDia() {
+    var ultimo = ultimoBackup();
+    if (ultimo === L.hoje()) return '';
+    return '<div class="alert"><strong>Backup do dia:</strong> ' +
+      (ultimo ? 'o último backup foi em ' + dataBR(ultimo) + '. ' : 'você ainda não exportou backup neste aparelho. ') +
+      'Ao final do dia, exporte o backup e guarde o arquivo fora do aparelho. Se perder o acesso ou o aparelho, é ele que traz seus lançamentos de volta. ' +
+      '<button class="btn small" data-acao="exportar-backup">Exportar backup agora</button></div>';
+  }
+  function avisoSemCodigo() {
+    if (!registroAuth || registroAuth.recuperacao) return '';
+    return '<div class="alert bad"><strong>Seu acesso ainda não tem código de recuperação.</strong> ' +
+      'Ele foi criado antes dessa função. Gere o código agora para conseguir criar uma senha nova se esquecer a atual. ' +
+      '<button class="btn small" data-acao="ir-gerar-codigo">Gerar código de recuperação</button></div>';
+  }
   function dinheiro(c) { return estado.ocultar ? 'R$ •••' : L.fmtValor(c); }
   function nomeConta(id) { var c = P().contas.find(function (x) { return x.id === id; }); return c ? c.nome : '—'; }
   function nomeCat(id) { var c = P().categorias.find(function (x) { return x.id === id; }); return c ? c.nome : 'Sem categoria'; }
@@ -105,6 +124,7 @@
       return { cat: c, gasto: gasto, pct: Math.min(100, Math.round(gasto / c.meta * 100)), estourou: gasto > c.meta };
     });
     var html = '<h2>' + esc(p.nome) + ' <span class="badge">' + (estado.perfilAtivo === 'pf' ? 'Pessoa física' : 'Pessoa jurídica') + '</span></h2>';
+    html += avisoSemCodigo() + avisoBackupDia();
     if (v.lista.length) html += '<div class="alert bad"><strong>' + v.lista.length + ' vencido(s):</strong> a pagar ' + dinheiro(v.pagar) + ' · a receber ' + dinheiro(v.receber) + '. <button class="btn small" data-acao="ver-vencidos">Ver vencidos</button></div>';
     if (L.previsao(p, 30) < 0) html += '<div class="alert bad"><strong>Atenção:</strong> a previsão de 30 dias fica negativa (' + dinheiro(L.previsao(p, 30)) + '). Antecipe recebimentos ou renegocie vencimentos.</div>';
     html += '<div class="grid">' +
@@ -334,7 +354,7 @@
   function telaBackup() {
     var p = P();
     return '<h2>Backup e ajustes</h2>' +
-      '<div class="alert"><strong>Dados só neste aparelho, protegidos por usuário e senha.</strong> Sem nuvem: limpar os dados do navegador pode apagar tudo. Exporte o backup com frequência e guarde o arquivo.</div>' +
+      '<div class="alert"><strong>Dados só neste aparelho, protegidos por usuário e senha.</strong> Sem nuvem: limpar os dados do navegador pode apagar tudo. <strong>Faça backup ao final de cada dia</strong> e guarde o arquivo fora do aparelho: se perder o acesso ou o aparelho, você cria outro acesso pelo mesmo link e importa o backup.</div>' +
       '<div class="card"><h3>Perfil atual: ' + (estado.perfilAtivo === 'pf' ? 'Pessoa física' : 'Pessoa jurídica') + '</h3>' +
       '<form id="form-perfil" class="row"><div class="field" style="flex:1;min-width:220px"><label>Nome do perfil</label><input name="nome" value="' + esc(p.nome) + '"></div>' +
       '<button class="btn" type="submit">Salvar nome</button></form>' +
@@ -345,12 +365,21 @@
       '<div class="field" style="flex:1;min-width:180px"><label>Nova senha</label><input name="nova" type="password" required autocomplete="new-password"></div>' +
       '<div class="field" style="flex:1;min-width:180px"><label>Repita a nova senha</label><input name="confirma" type="password" required autocomplete="new-password"></div>' +
       '<button class="btn" type="submit">Trocar senha</button></form>' +
-      '<p class="small muted">A senha nunca é guardada nem enviada: fica só a proteção (hash) dela neste aparelho. O backup exportado não leva usuário nem senha.</p></div>' +
+      '<p class="small muted">A senha nunca é guardada nem enviada: fica só a proteção (hash) dela neste aparelho. O backup exportado não leva usuário, senha nem código de recuperação.</p>' +
+      '<h3>Código de recuperação</h3>' +
+      (registroAuth && registroAuth.recuperacao
+        ? '<p>Este acesso tem código de recuperação. Ele foi mostrado uma única vez, na criação. Se você perdeu o código, gere um novo abaixo — o antigo deixa de valer.</p>'
+        : '<p><strong>Este acesso ainda não tem código de recuperação</strong> (foi criado antes dessa função). Gere agora para conseguir criar uma senha nova se esquecer a atual.</p>') +
+      '<form id="form-codigo" class="row">' +
+      '<div class="field" style="flex:1;min-width:180px"><label>Senha atual</label><input name="atual" type="password" required autocomplete="current-password"></div>' +
+      '<button class="btn" type="submit">' + (registroAuth && registroAuth.recuperacao ? 'Gerar novo código' : 'Gerar código de recuperação') + '</button></form>' +
+      '<p class="small muted">O código novo aparece uma única vez na tela: anote ou tire print e guarde fora do aparelho. No sistema fica só a proteção (hash) dele.</p></div>' +
       '<h2>Backup</h2><div class="card"><div class="row">' +
       '<button class="btn primary" data-acao="exportar-backup">Exportar backup (PF + PJ)</button>' +
       '<label class="btn" style="cursor:pointer">Importar backup<input type="file" id="importar-backup" accept="application/json" hidden></label>' +
       '<button class="btn" data-acao="exportar-csv-tudo">Exportar CSV deste perfil</button></div>' +
-      '<p class="small muted">Importar substitui os dados atuais dos dois perfis pelo arquivo. Exporte antes se quiser guardar o estado de hoje.</p></div>' +
+      '<p class="small muted">Importar substitui os dados atuais dos dois perfis pelo arquivo. Exporte antes se quiser guardar o estado de hoje.</p>' +
+      '<p class="small"><strong>Último backup neste aparelho:</strong> ' + (ultimoBackup() ? dataBR(ultimoBackup()) + (ultimoBackup() === L.hoje() ? ' (hoje — backup do dia feito)' : '') : 'nenhum ainda') + '. Recomendação: exportar ao final de cada dia de uso.</p></div>' +
       '<h2>Instalar no aparelho</h2><div class="card">' +
       (installPrompt ? '<button class="btn gold" data-acao="instalar">Instalar aplicativo</button>' : '') +
       '<p><strong>Android:</strong> Chrome → três pontos → Instalar app / Adicionar à tela inicial.</p>' +
@@ -405,29 +434,99 @@
     salvar(); ui.aba = 'inicio'; render();
   }
 
+  function telaCodigo() {
+    return '<div class="acesso"><div class="card acesso-card">' +
+      '<img src="icons/icon.svg" alt="" class="acesso-logo">' +
+      '<h1>Guarde seu código de recuperação</h1>' +
+      '<p class="muted">Este código aparece <strong>uma única vez</strong>. Anote, tire print ou baixe o arquivo e guarde fora deste aparelho. ' +
+      'Se esquecer a senha, é com ele que você cria uma senha nova em <strong>Esqueci minha senha</strong>. Sem o código e sem a senha, não há como recuperar o acesso neste aparelho.</p>' +
+      '<div class="codigo-recuperacao" id="codigo-texto">' + esc(codigoMostrado.codigo) + '</div>' +
+      '<div class="row" style="margin:12px 0">' +
+      '<button class="btn" type="button" id="btn-copiar-codigo">Copiar código</button>' +
+      '<button class="btn" type="button" id="btn-baixar-codigo">Baixar código (.txt)</button></div>' +
+      '<label class="confirmar-codigo"><input type="checkbox" id="confirma-codigo"> Já anotei / guardei meu código de recuperação</label>' +
+      '<button class="btn primary acesso-btn" type="button" id="btn-codigo-ok" disabled style="margin-top:14px">' +
+      (codigoMostrado.destino === 'app' ? 'Voltar ao sistema' : 'Entrar no sistema') + '</button>' +
+      '<p class="small muted">Não compartilhe o código: quem tiver ele e este aparelho pode trocar sua senha. Ao usar o código, um novo é gerado e o antigo deixa de valer.</p>' +
+      '</div></div>';
+  }
+  function mostrarCodigo(codigo, destino) {
+    codigoMostrado = { codigo: codigo, destino: destino };
+    modoAcesso = 'codigo';
+    document.getElementById('app').innerHTML = telaCodigo();
+    var confirma = document.getElementById('confirma-codigo');
+    var ok = document.getElementById('btn-codigo-ok');
+    confirma.addEventListener('change', function () { ok.disabled = !confirma.checked; });
+    document.getElementById('btn-copiar-codigo').addEventListener('click', function () {
+      var feito = function () { alert('Código copiado. Cole em um lugar seguro, fora deste aparelho.'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(codigo).then(feito, function () { alert('Não foi possível copiar. Anote o código da tela.'); });
+      else alert('Anote o código da tela: ' + codigo);
+    });
+    document.getElementById('btn-baixar-codigo').addEventListener('click', function () {
+      baixar('codigo-recuperacao-fluxo-caixa.txt',
+        'Fluxo de Caixa PF e PJ\r\nUsuário: ' + (registroAuth ? registroAuth.usuario : '') +
+        '\r\nCódigo de recuperação: ' + codigo +
+        '\r\nGuarde fora do aparelho. Se esquecer a senha, use este código em "Esqueci minha senha".\r\n',
+        'text/plain;charset=utf-8');
+    });
+    ok.addEventListener('click', function () {
+      var destinoFinal = codigoMostrado.destino;
+      codigoMostrado = null; modoAcesso = 'entrar';
+      if (destinoFinal === 'app') { ui.aba = 'backup'; render(); }
+      else entrar(registroAuth.usuario);
+    });
+  }
   function telaAcesso(erro) {
     var primeiro = !registroAuth;
+    var recuperar = !primeiro && modoAcesso === 'recuperar';
+    var cabecalho = primeiro
+      ? 'Primeiro acesso neste aparelho: crie o usuário e a senha que vão proteger o sistema. Ao criar, você recebe um código de recuperação para guardar.'
+      : recuperar
+        ? 'Esqueci minha senha: informe o usuário, o código de recuperação que você guardou e crie uma senha nova.'
+        : 'Informe seu usuário e senha para entrar.';
+    var campos = '<div class="field"><label>Usuário</label><input name="usuario" required autocomplete="username" autocapitalize="none"></div>';
+    if (recuperar) {
+      campos += '<div class="field"><label>Código de recuperação</label><input name="codigo" required autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX-XXXX"></div>' +
+        '<div class="field"><label>Nova senha</label><input name="senha" type="password" required autocomplete="new-password"></div>' +
+        '<div class="field"><label>Repita a nova senha</label><input name="confirma" type="password" required autocomplete="new-password"></div>';
+    } else {
+      campos += '<div class="field"><label>Senha</label><input name="senha" type="password" required autocomplete="' + (primeiro ? 'new-password' : 'current-password') + '"></div>' +
+        (primeiro ? '<div class="field"><label>Repita a senha</label><input name="confirma" type="password" required autocomplete="new-password"></div>' : '');
+    }
+    var rodape = primeiro
+      ? 'A senha e o código não são guardados — só uma proteção (hash) deles fica neste aparelho. Cada aparelho tem seu próprio acesso e seus próprios dados. Faça backup ao final de cada dia.'
+      : recuperar
+        ? 'O código usado deixa de valer: ao concluir, um código novo é mostrado uma única vez para você guardar. Acesso criado antes do código de recuperação? Entre com a senha e gere o código em Backup e ajustes.'
+        : 'Acesso e dados ficam só neste aparelho.';
     return '<div class="acesso"><div class="card acesso-card">' +
       '<img src="icons/icon.svg" alt="" class="acesso-logo">' +
       '<h1>Fluxo de Caixa PF e PJ</h1>' +
-      '<p class="muted">' + (primeiro
-        ? 'Primeiro acesso neste aparelho: crie o usuário e a senha que vão proteger o sistema.'
-        : 'Informe seu usuário e senha para entrar.') + '</p>' +
+      '<p class="muted">' + cabecalho + '</p>' +
       (erro ? '<div class="alert bad">' + esc(erro) + '</div>' : '') +
-      '<form id="form-acesso">' +
-      '<div class="field"><label>Usuário</label><input name="usuario" required autocomplete="username" autocapitalize="none" value="' + esc(registroAuth ? '' : '') + '"></div>' +
-      '<div class="field"><label>Senha</label><input name="senha" type="password" required autocomplete="' + (primeiro ? 'new-password' : 'current-password') + '"></div>' +
-      (primeiro ? '<div class="field"><label>Repita a senha</label><input name="confirma" type="password" required autocomplete="new-password"></div>' : '') +
-      '<button class="btn primary acesso-btn" type="submit" id="btn-acesso">' + (primeiro ? 'Criar acesso e entrar' : 'Entrar') + '</button></form>' +
-      '<p class="small muted">' + (primeiro
-        ? 'Guarde a senha: sem servidor, não existe recuperação. A senha não é guardada — só uma proteção (hash) dela fica neste aparelho. Cada aparelho tem seu próprio acesso e seus próprios dados.'
-        : 'Acesso e dados ficam só neste aparelho. Esqueceu a senha? Sem servidor não há recuperação; o backup exportado continua podendo ser importado em outro aparelho.') + '</p>' +
+      '<form id="form-acesso">' + campos +
+      '<button class="btn primary acesso-btn" type="submit" id="btn-acesso">' +
+      (primeiro ? 'Criar acesso' : recuperar ? 'Criar nova senha' : 'Entrar') + '</button></form>' +
+      (!primeiro ? '<button class="btn link-acesso" type="button" id="btn-alternar-acesso">' +
+        (recuperar ? '← Voltar para entrar com a senha' : 'Esqueci minha senha') + '</button>' : '') +
+      '<p class="small muted">' + rodape + '</p>' +
       '</div></div>';
   }
+  function registrarFalha(mensagem) {
+    tentativas.n += 1;
+    if (tentativas.n >= 5) { tentativas.bloqueadoAte = Date.now() + 30000; tentativas.n = 0; }
+    salvarTentativas();
+    renderAcesso(mensagem);
+  }
   function ligarAcesso() {
+    var alternar = document.getElementById('btn-alternar-acesso');
+    if (alternar) alternar.addEventListener('click', function () {
+      modoAcesso = modoAcesso === 'recuperar' ? 'entrar' : 'recuperar';
+      renderAcesso();
+    });
     var f = document.getElementById('form-acesso');
     if (!f) return;
     var primeiro = !registroAuth;
+    var recuperar = !primeiro && modoAcesso === 'recuperar';
     f.addEventListener('submit', function (e) {
       e.preventDefault();
       var d = dadosForm(f), btn = document.getElementById('btn-acesso');
@@ -436,23 +535,28 @@
         renderAcesso('Muitas tentativas. Aguarde ' + Math.ceil((tentativas.bloqueadoAte - agora) / 1000) + ' segundos e tente de novo.');
         return;
       }
+      if ((primeiro || recuperar) && d.senha !== d.confirma) { renderAcesso('As senhas não conferem.'); return; }
       btn.disabled = true; btn.textContent = 'Aguarde…';
-      var acao = primeiro
-        ? (d.senha !== d.confirma
-            ? Promise.reject(new Error('As senhas não conferem.'))
-            : A.criarRegistro(d.usuario, d.senha).then(function (reg) {
-                registroAuth = reg;
-                localStorage.setItem(AUTH_KEY, JSON.stringify(reg));
-                return true;
-              }))
-        : A.verificar(registroAuth, d.usuario, d.senha);
-      acao.then(function (ok) {
-        if (ok) { entrar(registroAuth.usuario); return; }
-        tentativas.n += 1;
-        if (tentativas.n >= 5) { tentativas.bloqueadoAte = Date.now() + 30000; tentativas.n = 0; }
-        salvarTentativas();
-        renderAcesso('Usuário ou senha incorretos.');
-      }).catch(function (err) { renderAcesso(err.message || 'Não foi possível entrar.'); });
+      if (primeiro) {
+        A.criarAcesso(d.usuario, d.senha).then(function (r) {
+          registroAuth = r.registro;
+          localStorage.setItem(AUTH_KEY, JSON.stringify(r.registro));
+          mostrarCodigo(r.codigoRecuperacao, 'entrar');
+        }).catch(function (err) { renderAcesso(err.message || 'Não foi possível criar o acesso.'); });
+      } else if (recuperar) {
+        A.redefinirSenhaComCodigo(registroAuth, d.usuario, d.codigo, d.senha).then(function (r) {
+          if (!r) { registrarFalha('Usuário ou código de recuperação incorretos.'); return; }
+          registroAuth = r.registro;
+          localStorage.setItem(AUTH_KEY, JSON.stringify(r.registro));
+          tentativas = { n: 0, bloqueadoAte: 0 }; salvarTentativas();
+          mostrarCodigo(r.codigoRecuperacao, 'entrar');
+        }).catch(function (err) { renderAcesso(err.message || 'Não foi possível criar a nova senha.'); });
+      } else {
+        A.verificar(registroAuth, d.usuario, d.senha).then(function (ok) {
+          if (ok) { entrar(registroAuth.usuario); return; }
+          registrarFalha('Usuário ou senha incorretos.');
+        }).catch(function (err) { renderAcesso(err.message || 'Não foi possível entrar.'); });
+      }
     });
     var campo = f.querySelector('input[name=usuario]');
     if (campo) campo.focus();
@@ -464,6 +568,7 @@
 
   var ABAS = [['inicio', 'Início'], ['lancamentos', 'Lançamentos'], ['contas', 'Contas'], ['categorias', 'Categorias'], ['recorrencias', 'Recorrências'], ['relatorios', 'Relatórios'], ['backup', 'Backup e ajustes']];
   function render() {
+    if (codigoMostrado) return; /* nunca apagar a tela do código antes de a pessoa guardar */
     if (!desbloqueado) { renderAcesso(); return; }
     var telas = { inicio: telaInicio, lancamentos: telaLancamentos, contas: telaContas, categorias: telaCategorias, recorrencias: telaRecorrencias, relatorios: telaRelatorios, backup: telaBackup };
     document.getElementById('app').innerHTML =
@@ -557,8 +662,20 @@
       A.verificar(registroAuth, registroAuth.usuario, d.atual).then(function (ok) {
         if (!ok) return alert('Senha atual incorreta.');
         return A.criarRegistro(registroAuth.usuario, d.nova).then(function (reg) {
+          if (registroAuth.recuperacao) reg.recuperacao = registroAuth.recuperacao; /* trocar a senha não apaga o código */
           registroAuth = reg; localStorage.setItem(AUTH_KEY, JSON.stringify(reg));
-          alert('Senha trocada.'); render();
+          alert('Senha trocada. Seu código de recuperação continua o mesmo.'); render();
+        });
+      });
+    });
+    var fcod = document.getElementById('form-codigo');
+    if (fcod) fcod.addEventListener('submit', function (e) {
+      e.preventDefault(); var d = dadosForm(fcod);
+      A.verificar(registroAuth, registroAuth.usuario, d.atual).then(function (ok) {
+        if (!ok) return alert('Senha atual incorreta.');
+        return A.gerarNovoCodigo(registroAuth).then(function (r) {
+          registroAuth = r.registro; localStorage.setItem(AUTH_KEY, JSON.stringify(r.registro));
+          mostrarCodigo(r.codigoRecuperacao, 'app');
         });
       });
     });
@@ -613,7 +730,8 @@
       baixar('fluxo-' + estado.perfilAtivo + '-' + (mes || 'tudo') + '.csv',
         csvDe(mes ? p.transacoes.filter(function (t) { return L.mesDe(t.vencimento) === mes; }) : p.transacoes), 'text/csv;charset=utf-8'); }
     else if (acao === 'exportar-csv-tudo') baixar('fluxo-' + estado.perfilAtivo + '-completo.csv', csvDe(p.transacoes), 'text/csv;charset=utf-8');
-    else if (acao === 'exportar-backup') baixar('backup-fluxo-caixa-' + L.hoje() + '.json', JSON.stringify(estado, null, 2), 'application/json');
+    else if (acao === 'ir-gerar-codigo') { ui.aba = 'backup'; render(); window.scrollTo(0, 0); }
+    else if (acao === 'exportar-backup') { baixar('backup-fluxo-caixa-' + L.hoje() + '.json', JSON.stringify(estado, null, 2), 'application/json'); marcarBackupHoje(); render(); }
     else if (acao === 'instalar' && installPrompt) { installPrompt.prompt(); installPrompt = null; }
     else if (acao === 'exemplos') { if (confirm('Carregar exemplos substitui os lançamentos deste perfil. Continuar?')) exemplos(); }
     else if (acao === 'apagar-perfil') { if (confirm('Apagar todos os dados deste perfil? O outro perfil fica intacto.')) { estado.perfis[estado.perfilAtivo] = perfilPadrao(estado.perfilAtivo); salvar(); ui.aba = 'inicio'; render(); } }
