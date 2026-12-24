@@ -75,3 +75,11 @@ th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.03
 .confirmar-codigo{display:flex;gap:10px;align-items:flex-start;font-weight:600;cursor:pointer}
 .confirmar-codigo input{width:20px;height:20px;flex:none;margin-top:1px}
 .btn.link-acesso{border:0;background:transparent;color:var(--navy);text-decoration:underline;padding:8px 0}
+
+.fila-card{border-left:5px solid var(--gold);margin-bottom:10px}
+.fila-card.urgente{border-left-color:var(--red)}
+.fila-aprovar{font-size:13px;color:var(--muted);margin:6px 0}
+.fila-acoes{margin-top:8px}
+.fila-acoes .btn{flex:1 1 auto}
+.fila-acoes .btn.aprovar{flex:2 1 auto}
+details summary{cursor:pointer;font-weight:700;color:var(--navy2);padding:6px 0}

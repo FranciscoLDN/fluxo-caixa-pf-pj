@@ -37,11 +37,12 @@
       transacoes: [], recorrencias: []
     };
   }
-  function estadoPadrao() { return { perfilAtivo: 'pf', ocultar: false, perfis: { pf: perfilPadrao('pf'), pj: perfilPadrao('pj') } }; }
+  function estadoPadrao() { return { perfilAtivo: 'pf', ocultar: false, adiados: {}, perfis: { pf: perfilPadrao('pf'), pj: perfilPadrao('pj') } }; }
 
   var estado;
   try { estado = JSON.parse(localStorage.getItem(KEY)) || estadoPadrao(); } catch (e) { estado = estadoPadrao(); }
   if (!estado.perfis || !estado.perfis.pf || !estado.perfis.pj) estado = estadoPadrao();
+  estado.adiados = estado.adiados || {};
 
   var registroAuth = null;
   try { registroAuth = JSON.parse(localStorage.getItem(AUTH_KEY)); } catch (e) { registroAuth = null; }
@@ -81,13 +82,51 @@
   function salvar() { localStorage.setItem(KEY, JSON.stringify(estado)); }
   function ultimoBackup() { try { return localStorage.getItem(BACKUP_KEY) || ''; } catch (e) { return ''; } }
   function marcarBackupHoje() { try { localStorage.setItem(BACKUP_KEY, L.hoje()); } catch (e) {} }
-  function avisoBackupDia() {
-    var ultimo = ultimoBackup();
-    if (ultimo === L.hoje()) return '';
-    return '<div class="alert"><strong>Backup do dia:</strong> ' +
-      (ultimo ? 'o último backup foi em ' + dataBR(ultimo) + '. ' : 'você ainda não exportou backup neste aparelho. ') +
-      'Ao final do dia, exporte o backup e guarde o arquivo fora do aparelho. Se perder o acesso ou o aparelho, é ele que traz seus lançamentos de volta. ' +
-      '<button class="btn small" data-acao="exportar-backup">Exportar backup agora</button></div>';
+  /* Fila Hoje: vencidos, vence hoje e backup do dia, numa lista só.
+     Aprovar dá a baixa preparada (decisão da pessoa); Editar abre o lançamento;
+     Ignorar lembra amanhã. Nada é baixado sozinho. */
+  function filaHoje() {
+    var hoje = L.hoje(), itens = [];
+    P().transacoes.filter(function (t) { return t.status === 'pendente' && t.vencimento <= hoje; })
+      .forEach(function (t) {
+        itens.push({ chave: estado.perfilAtivo + ':' + t.id, tipo: 'tx', tx: t,
+          prioridade: t.vencimento < hoje ? 0 : 1, data: t.vencimento, valor: t.valor });
+      });
+    if (ultimoBackup() !== hoje)
+      itens.push({ chave: 'backup', tipo: 'backup', prioridade: 2, data: ultimoBackup() || hoje, valor: 0 });
+    return itens.filter(function (x) { return !(estado.adiados[x.chave] && estado.adiados[x.chave] > hoje); })
+      .sort(function (a, b) { return a.prioridade - b.prioridade || (a.data < b.data ? -1 : a.data > b.data ? 1 : 0) || b.valor - a.valor; });
+  }
+  function filaHojeHTML() {
+    var itens = filaHoje(), hoje = L.hoje();
+    var html = '<h2>Hoje precisa de você' + (itens.length ? ' (' + itens.length + ')' : '') + '</h2>' +
+      '<p class="muted" style="margin-top:-4px">Vencidos, o que vence hoje e o backup do dia, na ordem de prioridade. Você aprova, edita ou ignora — ignorar lembra amanhã.</p>';
+    if (!itens.length) return html + '<div class="card empty">Nada pendente hoje. Tudo conferido ✓</div>';
+    var mostrar = itens.slice(0, 5), resto = itens.slice(5);
+    var card = function (x) {
+      var botoes = '<div class="row fila-acoes">' +
+        '<button class="btn primary aprovar" data-acao="fila-aprovar" data-chave="' + esc(x.chave) + '">Aprovar</button>' +
+        '<button class="btn" data-acao="fila-editar" data-chave="' + esc(x.chave) + '">Editar</button>' +
+        '<button class="btn" data-acao="fila-ignorar" data-chave="' + esc(x.chave) + '">Ignorar</button></div>';
+      if (x.tipo === 'backup') {
+        var ultimo = ultimoBackup();
+        return '<div class="card fila-card"><h3>Backup do dia</h3>' +
+          '<span class="muted">' + (ultimo ? 'Último backup em ' + dataBR(ultimo) + '.' : 'Você ainda não exportou backup neste aparelho.') +
+          ' Guarde o arquivo fora do aparelho: se perder o acesso ou o aparelho, é ele que traz seus lançamentos de volta.</span>' +
+          '<p class="fila-aprovar">Ao aprovar: exportar o backup agora (PF + PJ).</p>' + botoes + '</div>';
+      }
+      var t = x.tx, vencido = t.vencimento < hoje;
+      var sinal = t.tipo === 'receita' ? '+' : t.tipo === 'despesa' ? '−' : '⇄';
+      var baixa = t.tipo === 'receita' ? 'dar baixa como recebido hoje' : t.tipo === 'despesa' ? 'dar baixa como pago hoje' : 'dar baixa hoje';
+      return '<div class="card fila-card' + (vencido ? ' urgente' : '') + '"><h3>' + esc(t.descricao) + ' ' +
+        '<span class="badge ' + (vencido ? 'vencido' : 'pendente') + '">' + (vencido ? 'Vencido' : 'Vence hoje') + '</span></h3>' +
+        '<span class="muted">' + sinal + ' ' + dinheiro(t.valor) + ' · vencimento ' + dataBR(t.vencimento) + ' · ' +
+        esc(nomeCat(t.categoriaId)) + ' · ' + esc(nomeConta(t.contaId)) + (t.contato ? ' · ' + esc(t.contato) : '') + '</span>' +
+        '<p class="fila-aprovar">Ao aprovar: ' + baixa + '.</p>' + botoes + '</div>';
+    };
+    html += mostrar.map(card).join('');
+    if (resto.length) html += '<details><summary>ver detalhes — mais ' + resto.length + ' na fila</summary>' + resto.map(card).join('') + '</details>';
+    return html;
   }
   function avisoSemCodigo() {
     if (!registroAuth || registroAuth.recuperacao) return '';
@@ -112,11 +151,11 @@
   /* ---------- telas ---------- */
   function telaInicio() {
     var p = P(), hoje = L.hoje(), mes = L.mesDe(hoje);
-    var saldo = L.saldoAtual(p), r = L.resumoMes(p, mes), v = L.vencidos(p);
+    var saldo = L.saldoAtual(p), r = L.resumoMes(p, mes);
     var p30 = L.pendentesAte(p, L.addDias(hoje, 30));
     var fluxo = L.fluxoMeses(p, 6);
     var maxFluxo = Math.max.apply(null, fluxo.map(function (f) { return Math.max(f.entradas, f.saidas); }).concat([1]));
-    var proximos = p.transacoes.filter(function (t) { return t.status === 'pendente' && t.vencimento >= hoje && t.vencimento <= L.addDias(hoje, 7); })
+    var proximos = p.transacoes.filter(function (t) { return t.status === 'pendente' && t.vencimento > hoje && t.vencimento <= L.addDias(hoje, 7); })
       .sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; });
     var metas = p.categorias.filter(function (c) { return c.tipo === 'despesa' && c.meta; }).map(function (c) {
       var gasto = p.transacoes.filter(function (t) { return t.tipo === 'despesa' && t.categoriaId === c.id && L.mesDe(t.vencimento) === mes; })
@@ -124,8 +163,7 @@
       return { cat: c, gasto: gasto, pct: Math.min(100, Math.round(gasto / c.meta * 100)), estourou: gasto > c.meta };
     });
     var html = '<h2>' + esc(p.nome) + ' <span class="badge">' + (estado.perfilAtivo === 'pf' ? 'Pessoa física' : 'Pessoa jurídica') + '</span></h2>';
-    html += avisoSemCodigo() + avisoBackupDia();
-    if (v.lista.length) html += '<div class="alert bad"><strong>' + v.lista.length + ' vencido(s):</strong> a pagar ' + dinheiro(v.pagar) + ' · a receber ' + dinheiro(v.receber) + '. <button class="btn small" data-acao="ver-vencidos">Ver vencidos</button></div>';
+    html += avisoSemCodigo() + filaHojeHTML();
     if (L.previsao(p, 30) < 0) html += '<div class="alert bad"><strong>Atenção:</strong> a previsão de 30 dias fica negativa (' + dinheiro(L.previsao(p, 30)) + '). Antecipe recebimentos ou renegocie vencimentos.</div>';
     html += '<div class="grid">' +
       kpi('Saldo atual', dinheiro(saldo), 'soma das contas, só o já pago', classeSaldo(saldo)) +
@@ -146,7 +184,7 @@
         '<span class="' + classeSaldo(f.saldoProjetado) + '"><strong>' + dinheiro(f.saldoProjetado) + '</strong></span></div>' +
         '<div class="small muted fluxo-sub">entra ' + dinheiro(f.entradas) + ' · sai ' + dinheiro(f.saidas) + ' · saldo projetado ao fim do mês</div>';
     }).join('') + '<p class="small muted">Verde: entradas · Vermelho: saídas · Valor à direita: saldo projetado acumulado.</p></div>';
-    html += '<h2>Vence nos próximos 7 dias</h2>' + (proximos.length ? tabelaTx(proximos, true) : '<div class="card empty">Nada vencendo nos próximos 7 dias.</div>');
+    html += '<h2>Vence nos próximos 7 dias</h2>' + (proximos.length ? tabelaTx(proximos, true) : '<div class="card empty">Nada vencendo de amanhã até 7 dias.</div>');
     if (metas.length) html += '<h2>Metas de gasto do mês</h2><div class="card">' + metas.map(function (m) {
       return '<div class="row between"><strong>' + esc(m.cat.nome) + '</strong><span class="' + (m.estourou ? 'neg' : '') + '">' + dinheiro(m.gasto) + ' de ' + dinheiro(m.cat.meta) + '</span></div>' +
         '<div class="progress" style="margin:6px 0 14px"><i class="' + (m.estourou ? 'over' : '') + '" style="width:' + m.pct + '%"></i></div>';
@@ -687,7 +725,7 @@
           var novo = JSON.parse(txt);
           if (!novo.perfis || !novo.perfis.pf || !novo.perfis.pj) throw new Error('formato');
           if (!confirm('Importar substitui os dados atuais (PF e PJ). Continuar?')) return;
-          estado = novo; salvar(); ui.aba = 'inicio'; render(); alert('Backup importado.');
+          estado = novo; estado.adiados = estado.adiados || {}; salvar(); ui.aba = 'inicio'; render(); alert('Backup importado.');
         } catch (err) { alert('Arquivo inválido: não é um backup deste sistema.'); }
       });
     });
@@ -705,7 +743,19 @@
     else if (acao === 'excluir-tx') { if (confirm('Excluir este lançamento?')) { p.transacoes = p.transacoes.filter(function (t) { return t.id !== id; }); salvar(); render(); } }
     else if (acao === 'baixar') { var tx = p.transacoes.find(function (t) { return t.id === id; }); tx.status = 'pago'; tx.pagoEm = L.hoje(); salvar(); render(); }
     else if (acao === 'reabrir') { var tx2 = p.transacoes.find(function (t) { return t.id === id; }); tx2.status = 'pendente'; tx2.pagoEm = null; salvar(); render(); }
-    else if (acao === 'ver-vencidos') { ui.aba = 'lancamentos'; ui.filtroMes = ''; ui.filtroStatus = 'vencido'; ui.pagina = 1; render(); }
+    else if (acao === 'fila-aprovar' || acao === 'fila-editar' || acao === 'fila-ignorar') {
+      var chave = b.dataset.chave;
+      var item = filaHoje().find(function (x) { return x.chave === chave; });
+      if (!item) { render(); return; }
+      if (acao === 'fila-ignorar') { estado.adiados[chave] = L.addDias(L.hoje(), 1); salvar(); render(); }
+      else if (item.tipo === 'backup' && acao === 'fila-aprovar') {
+        baixar('backup-fluxo-caixa-' + L.hoje() + '.json', JSON.stringify(estado, null, 2), 'application/json');
+        marcarBackupHoje(); render();
+      }
+      else if (item.tipo === 'backup') { ui.aba = 'backup'; render(); window.scrollTo(0, 0); }
+      else if (acao === 'fila-aprovar') { item.tx.status = 'pago'; item.tx.pagoEm = L.hoje(); salvar(); render(); }
+      else { ui.aba = 'lancamentos'; ui.editandoTx = item.tx.id; ui.mostrarFormTx = false; ui.filtroMes = ''; ui.filtroStatus = ''; ui.busca = ''; ui.pagina = 1; render(); window.scrollTo(0, 0); }
+    }
     else if (acao === 'limpar-filtro') { ui.filtroMes = L.mesDe(L.hoje()); ui.busca = ui.filtroTipo = ui.filtroStatus = ''; ui.pagina = 1; render(); }
     else if (acao === 'pagina') { ui.pagina = Math.max(1, parseInt(b.dataset.p, 10) || 1); render(); }
     else if (acao === 'editar-conta') { ui.editandoConta = id; render(); }
