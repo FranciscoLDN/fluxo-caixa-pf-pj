@@ -83,3 +83,8 @@ th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.03
 .fila-acoes .btn{flex:1 1 auto}
 .fila-acoes .btn.aprovar{flex:2 1 auto}
 details summary{cursor:pointer;font-weight:700;color:var(--navy2);padding:6px 0}
+
+/* Aviso só-no-aparelho antes da senha (v3): compacto para caber no celular. */
+.acesso-card:has(.aviso-aparelho){padding:20px 22px}
+.acesso-card:has(.aviso-aparelho) .acesso-logo{width:44px;height:44px}
+.aviso-aparelho{font-size:14px;line-height:1.4;margin:10px 0 2px}

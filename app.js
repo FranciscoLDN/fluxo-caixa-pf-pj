@@ -532,14 +532,23 @@
         (primeiro ? '<div class="field"><label>Repita a senha</label><input name="confirma" type="password" required autocomplete="new-password"></div>' : '');
     }
     var rodape = primeiro
-      ? 'A senha e o código não são guardados — só uma proteção (hash) deles fica neste aparelho. Cada aparelho tem seu próprio acesso e seus próprios dados. Faça backup ao final de cada dia.'
+      ? 'A senha e o código não são guardados — só uma proteção (hash) deles fica neste aparelho.'
       : recuperar
         ? 'O código usado deixa de valer: ao concluir, um código novo é mostrado uma única vez para você guardar. Acesso criado antes do código de recuperação? Entre com a senha e gere o código em Backup e ajustes.'
         : 'Acesso e dados ficam só neste aparelho.';
+    /* Aviso antes de criar a senha (auditoria 25/12/2026): quem entra pela
+       primeira vez precisa saber, antes de digitar, que não há nuvem. */
+    var avisoPrimeiro = primeiro
+      ? '<div class="alert aviso-aparelho"><strong>Antes de criar sua senha: dados só neste aparelho, sem nuvem.</strong> ' +
+        'Sem cópia em servidor nem sincronização. Limpar o navegador, trocar ou perder o aparelho sem backup pode apagar tudo. ' +
+        '<strong>Exporte o backup</strong> em Backup e ajustes ao final de cada dia e guarde fora do aparelho. ' +
+        'Senha e código de recuperação são responsabilidade sua: sem os dois, só outro acesso + importar o backup.</div>'
+      : '';
     return '<div class="acesso"><div class="card acesso-card">' +
       '<img src="icons/icon.svg" alt="" class="acesso-logo">' +
       '<h1>Fluxo de Caixa PF e PJ</h1>' +
       '<p class="muted">' + cabecalho + '</p>' +
+      avisoPrimeiro +
       (erro ? '<div class="alert bad">' + esc(erro) + '</div>' : '') +
       '<form id="form-acesso">' + campos +
       '<button class="btn primary acesso-btn" type="submit" id="btn-acesso">' +

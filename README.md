@@ -76,9 +76,9 @@ cabeçalhos de segurança):
    Guardar o **código de recuperação** mostrado na criação (anotar, print ou
    baixar o `.txt`) fora do aparelho.
 
-Versão: service worker `fluxo-caixa-v2-fila-hoje`. Nenhum arquivo para deletar.
+Versão: service worker `fluxo-caixa-v3-aviso-aparelho`. Nenhum arquivo para deletar.
 
 ## Fase 1 automações 2026-12-23 — fila Hoje (v2, local, não publicada)
 - **Fila única "Hoje precisa de você"** no Início: vencidos → vence hoje → backup do dia, priorizada por vencimento e valor (5 primeiros, resto em "ver detalhes"). Substitui o alerta de vencidos e o aviso de backup do Início; "Vence nos próximos 7 dias" agora começa amanhã, sem repetir o que está na fila.
 - Cada cartão: **Aprovar / Editar / Ignorar** (ignorar lembra amanhã, gravado no aparelho, por perfil). O cartão diz o que o Aprovar faz: dar a baixa preparada (pago/recebido hoje) ou exportar o backup. Nada é baixado sozinho; Editar abre o lançamento em Lançamentos.
-- Sistema continua separado do ContemplaPro, sem marca/função misturada. Marcador oculto `fluxo-caixa-v2-fila-hoje` no HTML.
+- Sistema continua separado do ContemplaPro, sem marca/função misturada. Marcador oculto `fluxo-caixa-v3-aviso-aparelho` no HTML.
