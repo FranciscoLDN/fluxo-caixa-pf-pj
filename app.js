@@ -535,13 +535,13 @@
       ? 'A senha e o código não são guardados — só uma proteção (hash) deles fica neste aparelho.'
       : recuperar
         ? 'O código usado deixa de valer: ao concluir, um código novo é mostrado uma única vez para você guardar. Acesso criado antes do código de recuperação? Entre com a senha e gere o código em Backup e ajustes.'
-        : 'Acesso e dados ficam só neste aparelho.';
+        : 'Acesso e dados ficam só neste aparelho, sem nuvem. <strong>Faça backup</strong> em Backup e ajustes ao final de cada dia e guarde o arquivo fora do aparelho: sem backup, limpar o navegador ou perder o aparelho apaga tudo.';
     /* Aviso antes de criar a senha (auditoria 25/12/2026): quem entra pela
        primeira vez precisa saber, antes de digitar, que não há nuvem. */
     var avisoPrimeiro = primeiro
-      ? '<div class="alert aviso-aparelho"><strong>Antes de criar sua senha: dados só neste aparelho, sem nuvem.</strong> ' +
-        'Sem cópia em servidor nem sincronização. Limpar o navegador, trocar ou perder o aparelho sem backup pode apagar tudo. ' +
-        '<strong>Exporte o backup</strong> em Backup e ajustes ao final de cada dia e guarde fora do aparelho. ' +
+      ? '<div class="alert aviso-aparelho"><strong>Backup é obrigatório: sem backup, sem dados.</strong> ' +
+        'Tudo fica salvo só neste aparelho, sem nuvem nem sincronização: limpar o navegador, trocar ou perder o aparelho apaga tudo. ' +
+        '<strong>Exporte o backup</strong> em Backup e ajustes ao final de cada dia e guarde o arquivo fora do aparelho. ' +
         'Senha e código de recuperação são responsabilidade sua: sem os dois, só outro acesso + importar o backup.</div>'
       : '';
     return '<div class="acesso"><div class="card acesso-card">' +

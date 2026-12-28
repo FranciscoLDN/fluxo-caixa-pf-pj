@@ -1,4 +1,4 @@
-const VERSAO = 'fluxo-caixa-v3-aviso-aparelho';
+const VERSAO = 'fluxo-caixa-v4-aviso-backup';
 const ARQUIVOS = ['./', 'index.html', 'styles.css', 'logic.js', 'auth.js', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
