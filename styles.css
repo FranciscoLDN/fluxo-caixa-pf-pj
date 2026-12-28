@@ -88,3 +88,9 @@ details summary{cursor:pointer;font-weight:700;color:var(--navy2);padding:6px 0}
 .acesso-card:has(.aviso-aparelho){padding:20px 22px}
 .acesso-card:has(.aviso-aparelho) .acesso-logo{width:44px;height:44px}
 .aviso-aparelho{font-size:14px;line-height:1.4;margin:10px 0 2px}
+
+/* Entrada clara (v5): escolha primeira vez / já tenho acesso. */
+.escolha-acesso{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#eef2f6;border:1px solid var(--line);border-radius:12px;padding:4px;margin:14px 0 4px}
+.escolha-acesso button{border:0;background:transparent;color:var(--muted);font-weight:700;font-size:14px;line-height:1.25;padding:10px 8px;border-radius:9px;cursor:pointer}
+.escolha-acesso button.on{background:var(--navy);color:#fff}
+.explicacao-acesso{margin:14px 0}

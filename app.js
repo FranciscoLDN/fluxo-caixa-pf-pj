@@ -52,6 +52,7 @@
   try { tentativas = JSON.parse(localStorage.getItem(AUTH_KEY + '.tentativas')) || tentativas; } catch (e) {}
   var ultimoUso = Date.now();
   var modoAcesso = 'entrar'; /* entrar | recuperar | codigo */
+  var escolhaAcesso = null; /* 'criar' | 'entrar' | null = conforme o aparelho já tem acesso ou não */
   var codigoMostrado = null; /* { codigo, destino: 'entrar' | 'app' } — só na tela, uma vez */
   ['click', 'keydown', 'touchstart'].forEach(function (ev) {
     document.addEventListener(ev, function () { ultimoUso = Date.now(); }, { passive: true });
@@ -67,7 +68,7 @@
     gerarRecorrencias(true); ui.aba = 'inicio'; render();
   }
   function sair() {
-    desbloqueado = false;
+    desbloqueado = false; escolhaAcesso = null; modoAcesso = 'entrar';
     try { sessionStorage.removeItem(SESSAO_KEY); } catch (e) {}
     render();
   }
@@ -517,11 +518,37 @@
   function telaAcesso(erro) {
     var primeiro = !registroAuth;
     var recuperar = !primeiro && modoAcesso === 'recuperar';
-    var cabecalho = primeiro
-      ? 'Primeiro acesso neste aparelho: crie o usuário e a senha que vão proteger o sistema. Ao criar, você recebe um código de recuperação para guardar.'
-      : recuperar
-        ? 'Esqueci minha senha: informe o usuário, o código de recuperação que você guardou e crie uma senha nova.'
-        : 'Informe seu usuário e senha para entrar.';
+    /* A pessoa escolhe a situação dela; o formulário só aparece quando a
+       escolha combina com o estado deste aparelho. Escolha que não combina
+       (ex.: "já tenho acesso" num aparelho novo) explica o porquê em vez de
+       pedir uma senha que nunca vai entrar — não há cadastro online. */
+    var escolha = recuperar ? 'entrar' : (escolhaAcesso || (primeiro ? 'criar' : 'entrar'));
+    var semAcessoAqui = escolha === 'entrar' && primeiro;
+    var jaTemAcessoAqui = escolha === 'criar' && !primeiro;
+    var cabecalho = recuperar
+      ? 'Esqueci minha senha: informe o usuário, o código de recuperação que você guardou e crie uma senha nova.'
+      : semAcessoAqui
+        ? 'Já tem acesso? Ele vale só no aparelho e no navegador onde foi criado.'
+        : jaTemAcessoAqui
+          ? 'Primeira vez? Neste aparelho já existe um acesso criado.'
+          : primeiro
+            ? 'Primeira vez neste aparelho? Crie seu acesso local — grátis, sem cadastro online. Ao criar, você recebe um código de recuperação para guardar.'
+            : 'Já tem acesso neste aparelho? Informe seu usuário e senha para entrar.';
+    var seletor = recuperar ? '' :
+      '<div class="escolha-acesso" role="group" aria-label="Sua situação">' +
+      '<button type="button" data-escolha="criar" aria-pressed="' + (escolha === 'criar') + '"' +
+      (escolha === 'criar' ? ' class="on"' : '') + '>Primeira vez — criar acesso</button>' +
+      '<button type="button" data-escolha="entrar" aria-pressed="' + (escolha === 'entrar') + '"' +
+      (escolha === 'entrar' ? ' class="on"' : '') + '>Já tenho acesso</button></div>';
+    var explicacao = semAcessoAqui
+      ? '<div class="alert explicacao-acesso">Neste aparelho ainda não há acesso criado — e não existe cadastro online para entrar com o usuário de outro aparelho. ' +
+        'Crie um acesso local aqui; se você tem o arquivo de backup do outro aparelho, importe em <strong>Backup e ajustes</strong> depois de entrar.</div>' +
+        '<button class="btn primary acesso-btn" type="button" data-escolha="criar">Criar acesso neste aparelho</button>'
+      : jaTemAcessoAqui
+        ? '<div class="alert explicacao-acesso">Para não trocar o acesso de quem já usa este aparelho, não dá para criar outro por cima. ' +
+          'Entre com o usuário e a senha deste aparelho — ou use <strong>Esqueci minha senha</strong> com o código de recuperação.</div>' +
+          '<button class="btn primary acesso-btn" type="button" data-escolha="entrar">Entrar com meu acesso</button>'
+        : '';
     var campos = '<div class="field"><label>Usuário</label><input name="usuario" required autocomplete="username" autocapitalize="none"></div>';
     if (recuperar) {
       campos += '<div class="field"><label>Código de recuperação</label><input name="codigo" required autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX-XXXX"></div>' +
@@ -532,28 +559,29 @@
         (primeiro ? '<div class="field"><label>Repita a senha</label><input name="confirma" type="password" required autocomplete="new-password"></div>' : '');
     }
     var rodape = primeiro
-      ? 'A senha e o código não são guardados — só uma proteção (hash) deles fica neste aparelho.'
+      ? 'Usuário e senha não vão para nenhum servidor: ficam só neste aparelho.'
       : recuperar
         ? 'O código usado deixa de valer: ao concluir, um código novo é mostrado uma única vez para você guardar. Acesso criado antes do código de recuperação? Entre com a senha e gere o código em Backup e ajustes.'
-        : 'Acesso e dados ficam só neste aparelho, sem nuvem. <strong>Faça backup</strong> em Backup e ajustes ao final de cada dia e guarde o arquivo fora do aparelho: sem backup, limpar o navegador ou perder o aparelho apaga tudo.';
+        : 'Acesso e dados só neste aparelho, sem nuvem. <strong>Faça backup</strong> em Backup e ajustes ao final de cada dia e guarde o arquivo fora do aparelho.';
     /* Aviso antes de criar a senha (auditoria 25/12/2026): quem entra pela
        primeira vez precisa saber, antes de digitar, que não há nuvem. */
-    var avisoPrimeiro = primeiro
+    var avisoPrimeiro = primeiro && !semAcessoAqui
       ? '<div class="alert aviso-aparelho"><strong>Backup é obrigatório: sem backup, sem dados.</strong> ' +
-        'Tudo fica salvo só neste aparelho, sem nuvem nem sincronização: limpar o navegador, trocar ou perder o aparelho apaga tudo. ' +
-        '<strong>Exporte o backup</strong> em Backup e ajustes ao final de cada dia e guarde o arquivo fora do aparelho. ' +
-        'Senha e código de recuperação são responsabilidade sua: sem os dois, só outro acesso + importar o backup.</div>'
+        'Tudo fica só neste aparelho, sem nuvem: limpar o navegador, trocar ou perder o aparelho apaga tudo. ' +
+        '<strong>Exporte o backup</strong> em Backup e ajustes ao final de cada dia e guarde o arquivo fora do aparelho.</div>'
       : '';
     return '<div class="acesso"><div class="card acesso-card">' +
       '<img src="icons/icon.svg" alt="" class="acesso-logo">' +
       '<h1>Fluxo de Caixa PF e PJ</h1>' +
       '<p class="muted">' + cabecalho + '</p>' +
+      seletor +
       avisoPrimeiro +
       (erro ? '<div class="alert bad">' + esc(erro) + '</div>' : '') +
-      '<form id="form-acesso">' + campos +
-      '<button class="btn primary acesso-btn" type="submit" id="btn-acesso">' +
-      (primeiro ? 'Criar acesso' : recuperar ? 'Criar nova senha' : 'Entrar') + '</button></form>' +
-      (!primeiro ? '<button class="btn link-acesso" type="button" id="btn-alternar-acesso">' +
+      (explicacao ? explicacao :
+        '<form id="form-acesso">' + campos +
+        '<button class="btn primary acesso-btn" type="submit" id="btn-acesso">' +
+        (primeiro ? 'Criar acesso neste aparelho' : recuperar ? 'Criar nova senha' : 'Entrar') + '</button></form>') +
+      (!primeiro && !jaTemAcessoAqui ? '<button class="btn link-acesso" type="button" id="btn-alternar-acesso">' +
         (recuperar ? '← Voltar para entrar com a senha' : 'Esqueci minha senha') + '</button>' : '') +
       '<p class="small muted">' + rodape + '</p>' +
       '</div></div>';
@@ -565,6 +593,11 @@
     renderAcesso(mensagem);
   }
   function ligarAcesso() {
+    document.querySelectorAll('[data-escolha]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        escolhaAcesso = b.getAttribute('data-escolha'); modoAcesso = 'entrar'; renderAcesso();
+      });
+    });
     var alternar = document.getElementById('btn-alternar-acesso');
     if (alternar) alternar.addEventListener('click', function () {
       modoAcesso = modoAcesso === 'recuperar' ? 'entrar' : 'recuperar';
